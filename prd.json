@@ -1,0 +1,158 @@
+{
+  "project": "NetScanner",
+  "branchName": "ralph/network-port-scanner",
+  "description": "Network Port Scanner CLI - A Python CLI tool that auto-detects network interfaces, discovers active hosts on all subnets, and scans TCP ports 1-49151 reporting open ports with service names. Built with uv, typer, rich, and psutil.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Scaffold project with uv and CLI entry point",
+      "description": "As a developer, I need the project scaffolded with uv so that dependencies are managed and the CLI entry point works.",
+      "acceptanceCriteria": [
+        "pyproject.toml exists with project name 'netscanner', version, and dependencies: typer, rich, psutil",
+        "src/netscanner/__init__.py and src/netscanner/cli.py exist",
+        "CLI entry point 'netscanner' defined in pyproject.toml [project.scripts]",
+        "cli.py has a typer app with a placeholder 'scan' command and 'info' command",
+        "uv sync installs all dependencies successfully",
+        "uv run netscanner --help shows usage information",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "Implement network interface and subnet detection",
+      "description": "As a user, I want the tool to automatically find all my network interfaces and their subnets so I don't have to configure anything manually.",
+      "acceptanceCriteria": [
+        "Create src/netscanner/network.py with a get_interfaces() function",
+        "Uses psutil.net_if_addrs() to detect all active network interfaces",
+        "Extracts IP address and subnet mask for each interface",
+        "Calculates CIDR notation for each subnet using ipaddress module (e.g., 192.168.1.0/24)",
+        "Excludes loopback (127.0.0.1) and link-local (169.254.x.x) addresses",
+        "Returns a list of dicts with keys: name, ip, netmask, cidr",
+        "Works on Windows and Linux",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "Wire info command to display detected interfaces",
+      "description": "As a user, I want the 'netscanner info' command to show my detected interfaces and subnets as a rich table.",
+      "acceptanceCriteria": [
+        "netscanner info calls get_interfaces() from network.py",
+        "Displays a rich table with columns: Interface, IP Address, Netmask, Subnet (CIDR)",
+        "Shows message if no interfaces found",
+        "uv run netscanner info produces correct output",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "Implement host discovery via ping sweep",
+      "description": "As a user, I want the tool to find all active hosts on each subnet so I only scan real devices.",
+      "acceptanceCriteria": [
+        "Create src/netscanner/discovery.py with discover_hosts(cidr, timeout, max_threads) function",
+        "Iterates all host IPs in the subnet (excluding network and broadcast addresses)",
+        "Uses concurrent.futures.ThreadPoolExecutor for parallel pinging",
+        "Uses subprocess ping command (cross-platform: 'ping -n 1 -w' on Windows, 'ping -c 1 -W' on Linux)",
+        "Returns list of responsive IP addresses as strings",
+        "Timeout parameter defaults to 1 second",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "Implement service name lookup for ports",
+      "description": "As a user, I want to see what service runs on each open port so I understand what's exposed.",
+      "acceptanceCriteria": [
+        "Create src/netscanner/services.py with get_service_name(port) function",
+        "Uses socket.getservbyport() as primary lookup",
+        "Falls back to a built-in dictionary for common ports (22=SSH, 80=HTTP, 443=HTTPS, 3306=MySQL, 5432=PostgreSQL, 8080=HTTP-Proxy, etc.)",
+        "Returns 'unknown' for unrecognized ports",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "Implement multi-threaded TCP port scanner",
+      "description": "As a user, I want ports scanned quickly using multiple threads.",
+      "acceptanceCriteria": [
+        "Create src/netscanner/scanner.py with scan_host(ip, port_range, timeout, max_threads) function",
+        "Uses socket.connect_ex() for TCP connect scan on each port",
+        "Uses concurrent.futures.ThreadPoolExecutor with configurable thread count (default 100)",
+        "Connection timeout configurable (default 0.5 seconds)",
+        "Returns list of dicts with keys: port, service (using get_service_name)",
+        "Handles connection refused, timeout, and unreachable without crashing",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "Wire scan command with CLI arguments and progress bars",
+      "description": "As a user, I want the 'netscanner scan' command to run the full pipeline with configurable options and progress feedback.",
+      "acceptanceCriteria": [
+        "netscanner scan runs: detect interfaces -> discover hosts -> scan ports",
+        "--ports flag accepts range string like '1-1024' (default '1-49151')",
+        "--threads flag sets thread pool size (default 100)",
+        "--timeout flag sets connection timeout in seconds (default 0.5)",
+        "rich progress bar shown during host discovery phase",
+        "rich progress bar shown during port scanning phase (per host)",
+        "Handles Ctrl+C gracefully by printing partial results collected so far",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "Display scan results as formatted rich tables",
+      "description": "As a user, I want results displayed as clear, readable tables in the terminal.",
+      "acceptanceCriteria": [
+        "Create src/netscanner/output.py with print_results(scan_data) function",
+        "Subnet header grouping hosts by their network",
+        "Summary table per host: IP, hostname (reverse DNS via socket.getfqdn), open ports count",
+        "Detailed table per host: port number, protocol (TCP), service name, state (open)",
+        "Color coding with rich: green for common services (HTTP, HTTPS, SSH), yellow for unusual ports, red for risky (telnet, FTP)",
+        "Final summary line: total hosts scanned, total open ports found",
+        "Typecheck passes"
+      ],
+      "priority": 8,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "Add JSON export with --output flag",
+      "description": "As a user, I want to export scan results to JSON so I can process them with other tools.",
+      "acceptanceCriteria": [
+        "Add export_json(scan_data, filepath) function to output.py",
+        "--output or -o flag on scan command specifies JSON file path",
+        "JSON includes: scan metadata (timestamp, duration, port range), subnets scanned, per-host results",
+        "Each host entry has: ip, hostname, open_ports list with port number and service name",
+        "Pretty-printed JSON with indent=2",
+        "File written only after scan completes",
+        "Typecheck passes"
+      ],
+      "priority": 9,
+      "passes": true,
+      "notes": ""
+    }
+  ]
+}

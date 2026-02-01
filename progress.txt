@@ -1,0 +1,142 @@
+# Ralph Progress Log - Inizio sessione: Sun Feb  1 13:49:42     2026
+**US-001 completed.** Here's a summary of what was done:
+
+- **`pyproject.toml`** created with project name `netscanner`, version `0.1.0`, dependencies (`typer`, `rich`, `psutil`), CLI entry point `netscanner = "netscanner.cli:app"`, and `mypy` as dev dependency
+- **`src/netscanner/__init__.py`** created with version info
+- **`src/netscanner/cli.py`** created with a typer app containing `scan` (with `--ports`, `--threads`, `--timeout` options) and `info` placeholder commands
+- **`uv sync`** installs all 11 packages successfully
+- **`uv run netscanner --help`** shows usage with both `scan` and `info` commands
+- **`mypy`** typecheck passes with no issues
+- **`prd.json`** updated: US-001 `passes` set to `true`
+
+<promise>COMPLETE</promise>
+**US-002 implemented successfully.** Here's what was done:
+
+- **Created `src/netscanner/network.py`** with `get_interfaces()` function that:
+  - Uses `psutil.net_if_addrs()` to detect all active network interfaces
+  - Extracts IPv4 IP address and subnet mask for each interface
+  - Calculates CIDR notation using `ipaddress.IPv4Network` (e.g., `192.168.178.0/24`)
+  - Excludes loopback (`127.0.0.1`) and link-local (`169.254.x.x`) addresses
+  - Returns a list of `InterfaceInfo` TypedDicts with keys: `name`, `ip`, `netmask`, `cidr`
+  - Works cross-platform (Windows/Linux) via psutil
+- **Added `types-psutil`** as dev dependency for type checking
+- **Typecheck passes** (`mypy` reports success)
+- **Tested** - correctly detects interfaces (found `Ethernet 2` at `192.168.178.0/24` and WSL vEthernet at `172.23.160.0/20`)
+- **Updated `prd.json`** with `passes: true` for US-002
+
+<promise>COMPLETE</promise>
+**US-003 implemented and verified.** Here's what was done:
+
+- Updated `src/netscanner/cli.py` to import `get_interfaces()` from `network.py` and `Table` from `rich.table`
+- The `info` command now calls `get_interfaces()` and displays results in a rich table with columns: Interface, IP Address, Netmask, Subnet (CIDR)
+- Shows a message if no interfaces are found
+- `uv run netscanner info` produces correct output with detected interfaces
+- `mypy` typecheck passes with no issues
+- `prd.json` updated with `"passes": true` for US-003
+
+<promise>COMPLETE</promise>
+**US-004 implemented.** Here's a summary of what was done:
+
+- Created `src/netscanner/discovery.py` with the `discover_hosts(cidr, timeout, max_threads)` function
+- Uses `ipaddress.IPv4Network.hosts()` to iterate all host IPs (excluding network and broadcast addresses)
+- Uses `concurrent.futures.ThreadPoolExecutor` for parallel pinging
+- Cross-platform ping: `ping -n 1 -w` on Windows, `ping -c 1 -W` on Linux
+- Returns a list of responsive IP addresses as strings
+- Timeout defaults to 1 second, max_threads defaults to 100
+- Typecheck passes (`mypy` reports 0 issues across all 4 source files)
+- Import and runtime test confirmed working (self-ping returns own IP correctly)
+- Updated `prd.json` US-004 `passes` to `true`
+
+<promise>COMPLETE</promise>
+US-005 is complete. Here's what was implemented:
+
+**US-005: Implement service name lookup for ports** — `src/netscanner/services.py`
+
+- `get_service_name(port: int) -> str` function that:
+  1. Uses `socket.getservbyport()` as primary lookup
+  2. Falls back to a built-in `COMMON_PORTS` dictionary with 40+ common port mappings (SSH, HTTP, HTTPS, MySQL, PostgreSQL, HTTP-Proxy, etc.)
+  3. Returns `"unknown"` for unrecognized ports
+- Mypy strict typecheck passes with no issues
+
+<promise>COMPLETE</promise>
+**US-006 implemented.** Here's a summary of what was done:
+
+- Created `src/netscanner/scanner.py` with:
+  - `_scan_port(ip, port, timeout)` — internal helper that uses `socket.connect_ex()` for TCP connect scanning, returns port/service dict if open
+  - `scan_host(ip, port_range, timeout, max_threads)` — public function that uses `ThreadPoolExecutor` (default 100 threads) to scan ports concurrently, with configurable timeout (default 0.5s), returns sorted list of `{"port": int, "service": str}` dicts
+  - Handles `OSError` and `socket.timeout` exceptions without crashing
+  - Uses `get_service_name()` from `services.py` for service lookup
+- `mypy --strict` passes with no issues
+- Module imports correctly in the project
+- `prd.json` updated: US-006 `passes` set to `true`
+
+<promise>COMPLETE</promise>
+US-007 is fully implemented and verified. Here's a summary of what was done:
+
+**US-007: Wire scan command with CLI arguments and progress bars**
+
+### Changes made:
+
+1. **`src/netscanner/cli.py`** - Rewrote the `scan` command to:
+   - Run the full pipeline: detect interfaces -> discover hosts -> scan ports
+   - `--ports` flag accepts range string like `'1-1024'` (default `'1-49151'`)
+   - `--threads` flag sets thread pool size (default 100)
+   - `--timeout` flag sets connection timeout in seconds (default 0.5)
+   - Rich progress bars shown during host discovery phase (per subnet)
+   - Rich progress bars shown during port scanning phase (per host)
+   - Handles Ctrl+C gracefully by setting an `interrupted` flag and printing partial results collected so far
+
+2. **`src/netscanner/discovery.py`** - Added `on_complete` callback parameter to `discover_hosts()` for progress bar updates
+
+3. **`src/netscanner/scanner.py`** - Added `on_complete` callback parameter to `scan_host()` for progress bar updates
+
+### Verification:
+- `uv run mypy src/netscanner/` - passes with no issues (6 source files)
+- `uv run netscanner --help` - shows both commands
+- `uv run netscanner scan --help` - shows all three flags
+- `uv run netscanner scan --ports 80-443` - successfully ran the full pipeline with progress bars
+
+<promise>COMPLETE</promise>
+US-008 has been fully implemented. Here's a summary of what was done:
+
+**Created `src/netscanner/output.py`** with the `print_results()` function that satisfies all acceptance criteria:
+
+- **Subnet header grouping** — hosts are grouped by their CIDR network
+- **Summary table per host** — shows IP, hostname (reverse DNS via `socket.getfqdn`), and open ports count
+- **Detailed table per host** — columns: port number, protocol (TCP), service name, state (open)
+- **Color coding** — green for HTTP/HTTPS/SSH, yellow for unusual ports, red for Telnet/FTP
+- **Final summary line** — total hosts scanned, total open ports found
+
+**Updated `src/netscanner/cli.py`** to import and use `print_results()` from the new module, replacing the inline result display code.
+
+**Verification:**
+- `uv run mypy` — passes with no issues
+- `uv run netscanner --help` — CLI works correctly
+- `prd.json` — US-008 `passes` updated to `true`
+
+<promise>COMPLETE</promise>
+US-009 "Add JSON export with --output flag" is now fully implemented. Here's a summary of what was done:
+
+**Changes made:**
+
+1. **`src/netscanner/output.py`** - Added `export_json(scan_data, filepath, *, duration, port_range)` function that:
+   - Outputs JSON with `scan_metadata` (timestamp, duration, port_range), `subnets_scanned`, and `hosts` array
+   - Each host entry includes `ip`, `hostname` (reverse DNS via `socket.getfqdn`), and `open_ports` list
+   - Pretty-prints with `indent=2`
+
+2. **`src/netscanner/cli.py`** - Added `--output` / `-o` flag to the `scan` command that:
+   - Accepts a file path for JSON export
+   - Tracks scan duration with `time.monotonic()`
+   - Writes JSON only after scan completes (after `print_results`)
+
+**Verification:**
+- `mypy` typecheck passes with no issues
+- Unit test validates JSON structure, metadata fields, subnet grouping, and per-host format
+- `--help` correctly shows the `-o` / `--output` flag
+
+<promise>COMPLETE</promise>
+All user stories have `"passes": true`. There are no user stories with `"passes": false` in this file.
+
+The `prd.json` file contains 9 user stories (US-001 through US-009) and all of them already have `"passes": true`. There is no user story with `"passes": false` to implement.
+
+<promise>COMPLETE</promise>
